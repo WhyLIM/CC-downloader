@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乐谱下载器 — GangQinPu Downloader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ── Reset & Base ── */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:       #0C0B0F;
+  --surface:  #16141B;
+  --card:     #1E1B25;
+  --border:   #2A2733;
+  --muted:    #6B6580;
+  --fg:       #E8E4F0;
+  --dim:      #9A93AD;
+  --accent:   #D4A44A;
+  --accent2:  #E8BF6A;
+  --danger:   #C9544D;
+  --success:  #4CAF7D;
+  --radius:   10px;
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-body:    'DM Sans', -apple-system, sans-serif;
+}
+
+html { font-size: 16px; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--fg);
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Background atmosphere ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 10%, rgba(212,164,74,.06) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 90%, rgba(212,164,74,.04) 0%, transparent 50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Noise texture overlay ── */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  opacity: .03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Layout ── */
+.app {
+  position: relative; z-index: 1;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px 80px;
+}
+
+/* ── Header ── */
+.header {
+  text-align: center;
+  margin-bottom: 56px;
+  animation: fadeUp .6s ease-out;
+}
+.header .icon {
+  font-size: 2rem;
+  margin-bottom: 12px;
+  display: block;
+  opacity: .7;
+}
+.header h1 {
+  font-family: var(--font-display);
+  font-size: 2.8rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--fg);
+  line-height: 1.1;
+}
+.header h1 span { color: var(--accent); }
+.header p {
+  margin-top: 10px;
+  font-size: .92rem;
+  color: var(--dim);
+  font-weight: 300;
+  letter-spacing: .01em;
+}
+
+/* ── Card container ── */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 32px;
+  margin-bottom: 24px;
+  animation: fadeUp .6s ease-out both;
+}
+.card:nth-child(2) { animation-delay: .08s; }
+.card:nth-child(3) { animation-delay: .16s; }
+
+.card-title {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--fg);
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.card-title .dot {
+  width: 6px; height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ── URL Input ── */
+.url-area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.url-area textarea {
+  width: 100%;
+  min-height: 100px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: .88rem;
+  padding: 14px 16px;
+  resize: vertical;
+  line-height: 1.6;
+  transition: border-color .2s;
+}
+.url-area textarea::placeholder { color: var(--muted); }
+.url-area textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* ── File type selection ── */
+.file-types-header {
+  margin-bottom: 12px;
+}
+.file-type-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 0;
+}
+.file-type-select-all input { display: none; }
+.file-type-select-all .check {
+  width: 18px; height: 18px;
+  border: 2px solid var(--muted);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .2s;
+}
+.file-type-select-all.active .check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.file-type-select-all.active .check::after {
+  content: '✓';
+  font-size: .72rem;
+  color: var(--bg);
+  font-weight: 700;
+}
+.file-type-select-all .label {
+  font-size: .82rem;
+  color: var(--dim);
+}
+.file-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+.file-type {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all .2s;
+  user-select: none;
+}
+.file-type:hover { border-color: var(--accent); background: rgba(212,164,74,.04); }
+.file-type.active { border-color: var(--accent); background: rgba(212,164,74,.08); }
+.file-type input { display: none; }
+.file-type .check {
+  width: 18px; height: 18px;
+  border: 2px solid var(--muted);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .2s;
+  flex-shrink: 0;
+}
+.file-type.active .check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.file-type.active .check::after {
+  content: '✓';
+  font-size: .72rem;
+  color: var(--bg);
+  font-weight: 700;
+}
+.file-type.disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.file-type.disabled .ext {
+  color: var(--muted);
+  font-size: .7rem;
+}
+.file-type .label {
+  font-size: .85rem;
+  color: var(--dim);
+  font-weight: 400;
+}
+.file-type.active .label { color: var(--fg); }
+.file-type .ext {
+  font-size: .7rem;
+  color: var(--muted);
+  background: rgba(107,101,128,.12);
+  padding: 2px 6px;
+  border-radius: 3px;
+  margin-left: auto;
+}
+
+/* ── Cleanup ── */
+.cleanup-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cleanup-label {
+  font-size: .85rem;
+  color: var(--dim);
+}
+.cleanup-row select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  padding: 8px 12px;
+  font-family: var(--font-body);
+  font-size: .85rem;
+  cursor: pointer;
+}
+.cleanup-row select:focus { outline: none; border-color: var(--accent); }
+.btn-cleanup {
+  padding: 8px 14px;
+  background: transparent;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  border-radius: 6px;
+  font-size: .8rem;
+  font-family: var(--font-body);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .2s;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.btn-cleanup:hover { background: var(--danger); color: #fff; }
+.btn-cleanup:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ── Submit button ── */
+.btn-submit {
+  width: 100%;
+  padding: 14px 24px;
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+  border-radius: 8px;
+  font-family: var(--font-body);
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .2s;
+  letter-spacing: .01em;
+  margin-top: 4px;
+}
+.btn-submit:hover { background: var(--accent2); transform: translateY(-1px); }
+.btn-submit:active { transform: translateY(0); }
+.btn-submit:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+  transform: none;
+}
+.btn-submit .spinner {
+  display: inline-block;
+  width: 16px; height: 16px;
+  border: 2px solid rgba(12,11,15,.3);
+  border-top-color: var(--bg);
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  vertical-align: middle;
+  margin-right: 8px;
+}
+
+/* ── Results ── */
+.results { margin-top: 8px; }
+
+.result-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 12px;
+  animation: fadeUp .4s ease-out both;
+}
+.result-item.error { border-left: 3px solid var(--danger); }
+.result-item.success { border-left: 3px solid var(--success); }
+
+.result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 14px;
+  gap: 12px;
+}
+.result-title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--fg);
+  word-break: break-all;
+}
+.result-status {
+  font-size: .75rem;
+  padding: 3px 10px;
+  border-radius: 20px;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.result-status.ok { background: rgba(76,175,125,.12); color: var(--success); }
+.result-status.fail { background: rgba(201,84,77,.12); color: var(--danger); }
+
+.result-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.result-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  transition: all .2s;
+}
+.result-file:hover { border-color: rgba(212,164,74,.3); }
+.result-file .file-icon {
+  font-size: 1rem;
+  width: 28px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.result-file .file-name {
+  font-size: .83rem;
+  color: var(--dim);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.result-file .file-size {
+  font-size: .75rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.btn-dl {
+  padding: 5px 14px;
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 5px;
+  font-size: .78rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all .2s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.btn-dl:hover { background: var(--accent); color: var(--bg); }
+
+.btn-zip {
+  padding: 10px 20px;
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 6px;
+  font-size: .85rem;
+  font-family: var(--font-body);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .2s;
+  margin-top: 12px;
+  width: 100%;
+}
+.btn-zip:hover { background: var(--accent); color: var(--bg); }
+.zip-all-bar { text-align: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.08); }
+
+.result-error-text {
+  font-size: .83rem;
+  color: var(--danger);
+  opacity: .8;
+}
+
+/* ── Expire badge ── */
+.expire-badge {
+  font-size: .72rem;
+  color: var(--muted);
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── Footer ── */
+.footer {
+  text-align: center;
+  margin-top: 48px;
+  font-size: .78rem;
+  color: var(--muted);
+  opacity: .6;
+}
+
+/* ── Animations ── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Loading animation ── */
+.loading-placeholder {
+  padding: 8px 0;
+}
+.loading-bar {
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+.loading-bar::after {
+  content: '';
+  position: absolute;
+  top: 0; left: -40%;
+  width: 40%; height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  animation: loadingSlide 1.2s ease-in-out infinite;
+}
+@keyframes loadingSlide {
+  0%   { left: -40%; }
+  100% { left: 100%; }
+}
+.result-status.fetching {
+  background: rgba(212,164,74,.12);
+  color: var(--accent);
+}
+
+/* ── Responsive ── */
+@media (max-width: 560px) {
+  .app { padding: 32px 16px 60px; }
+  .header h1 { font-size: 2rem; }
+  .card { padding: 20px; }
+  .file-types { grid-template-columns: 1fr 1fr; }
+  .result-header { flex-direction: column; }
+}
+
+/* ── Toast ── */
+.toast-container {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  padding: 12px 20px;
+  border-radius: 8px;
+  font-size: .85rem;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border);
+  animation: slideIn .3s ease-out;
+  max-width: 340px;
+}
+.toast.error { border-color: var(--danger); }
+.toast.success { border-color: var(--success); }
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header class="header">
+    <span class="icon">♫</span>
+    <h1>乐谱<span>下载器</span></h1>
+    <p>输入链接，一键获取五线谱、简谱、MIDI、MusicXML</p>
+  </header>
+
+  <!-- URL Input + Fetch -->
+  <section class="card">
+    <div class="card-title"><span class="dot"></span>输入链接</div>
+    <div class="url-area">
+      <textarea id="urlInput" placeholder="粘贴 gangqinpu.com 链接，每行一个&#10;例如：https://www.gangqinpu.com/juantop/xxxxx.htm" rows="4"></textarea>
+      <button class="btn-submit" id="btnSubmit" onclick="handleFetch()">
+        获取文件
+      </button>
+    </div>
+  </section>
+
+  <!-- File type -->
+  <section class="card">
+    <div class="card-title"><span class="dot"></span>文件类型</div>
+    <div class="file-types-header">
+      <label class="file-type-select-all" id="selectAll">
+        <input type="checkbox">
+        <span class="check"></span>
+        <span class="label">全选</span>
+      </label>
+    </div>
+    <div class="file-types" id="fileTypes">
+      <label class="file-type active" data-type="staff">
+        <input type="checkbox" checked>
+        <span class="check"></span>
+        <span class="label">五线谱</span>
+        <span class="ext">PDF</span>
+      </label>
+      <label class="file-type" data-type="jianpu">
+        <input type="checkbox">
+        <span class="check"></span>
+        <span class="label">简谱</span>
+        <span class="ext">PDF</span>
+      </label>
+      <label class="file-type active" data-type="musicxml">
+        <input type="checkbox" checked>
+        <span class="check"></span>
+        <span class="label">MusicXML</span>
+        <span class="ext">.musicxml</span>
+      </label>
+      <label class="file-type" data-type="midi">
+        <input type="checkbox">
+        <span class="check"></span>
+        <span class="label">MIDI</span>
+        <span class="ext">.mid</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Cleanup -->
+  <section class="card">
+    <div class="card-title"><span class="dot"></span>文件保留</div>
+    <div class="cleanup-row">
+      <span class="cleanup-label">下载文件将在</span>
+      <select id="cleanupTime">
+        <option value="30">30 分钟</option>
+        <option value="60" selected>1 小时</option>
+        <option value="120">2 小时</option>
+      </select>
+      <span class="cleanup-label">后自动从服务器删除</span>
+      <button class="btn-cleanup" id="btnCleanup" onclick="handleCleanup()">立即清理全部</button>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section class="results" id="results"></section>
+
+  <footer class="footer">GangQinPu Downloader · 乐谱下载工具</footer>
+</div>
+
+<div class="toast-container" id="toasts"></div>
+
+<script>
+// ── File type toggle ──
+document.querySelectorAll('.file-type').forEach(el => {
+  el.addEventListener('click', () => {
+    const input = el.querySelector('input');
+    input.checked = !input.checked;
+    el.classList.toggle('active', input.checked);
+    syncSelectAll();
+  });
+});
+
+// ── Select All toggle ──
+const selectAllEl = document.getElementById('selectAll');
+selectAllEl.addEventListener('click', () => {
+  const enabledItems = document.querySelectorAll('.file-type:not(.disabled)');
+  const allChecked = [...enabledItems].every(el => el.querySelector('input').checked);
+  enabledItems.forEach(el => {
+    const input = el.querySelector('input');
+    input.checked = !allChecked;
+    el.classList.toggle('active', input.checked);
+  });
+  syncSelectAll();
+});
+
+function syncSelectAll() {
+  const enabledItems = document.querySelectorAll('.file-type:not(.disabled)');
+  const allChecked = enabledItems.length > 0 && [...enabledItems].every(el => el.querySelector('input').checked);
+  const input = selectAllEl.querySelector('input');
+  input.checked = allChecked;
+  selectAllEl.classList.toggle('active', allChecked);
+}
+
+// 初始化全选状态
+syncSelectAll();
+
+function getSelectedTypes() {
+  const types = [];
+  document.querySelectorAll('.file-type').forEach(el => {
+    if (el.querySelector('input').checked) types.push(el.dataset.type);
+  });
+  return types;
+}
+
+// ── Toast ──
+function showToast(msg, type = 'info') {
+  const container = document.getElementById('toasts');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = msg;
+  container.appendChild(toast);
+  setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 4000);
+}
+
+// ── Manual cleanup ──
+async function handleCleanup() {
+  const btn = document.getElementById('btnCleanup');
+  btn.disabled = true;
+  btn.textContent = '清理中…';
+  try {
+    const resp = await fetch('/api/cleanup', { method: 'POST' });
+    const data = await resp.json();
+    if (resp.ok) {
+      showToast(`已清理 ${data.removed} 个文件夹`, 'success');
+    } else {
+      showToast(data.error || '清理失败', 'error');
+    }
+  } catch (err) {
+    showToast('网络错误: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '立即清理全部';
+  }
+}
+
+// ── Step 1: 获取文件 ──
+async function handleFetch() {
+  const raw = document.getElementById('urlInput').value.trim();
+  if (!raw) { showToast('请输入至少一个链接', 'error'); return; }
+
+  const urls = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  const types = getSelectedTypes();
+  if (types.length === 0) { showToast('请至少选择一种文件类型', 'error'); return; }
+
+  const cleanupMin = parseInt(document.getElementById('cleanupTime').value, 10);
+  const btn = document.getElementById('btnSubmit');
+  const resultsEl = document.getElementById('results');
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>正在获取…';
+  resultsEl.innerHTML = '';
+
+  // 显示每个链接的 loading 状态
+  urls.forEach(url => {
+    const div = document.createElement('div');
+    div.className = 'result-item pending';
+    div.dataset.url = url;
+    div.innerHTML = `
+      <div class="result-header">
+        <span class="result-title">${url}</span>
+        <span class="result-status fetching">获取中</span>
+      </div>
+      <div class="result-files">
+        <div class="loading-placeholder">
+          <div class="loading-bar"></div>
+        </div>
+      </div>`;
+    resultsEl.appendChild(div);
+  });
+
+  try {
+    const resp = await fetch('/api/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls, types, cleanupMinutes: cleanupMin }),
+    });
+    const data = await resp.json();
+
+    if (!resp.ok) {
+      showToast(data.error || '请求失败', 'error');
+      resultsEl.innerHTML = '';
+      return;
+    }
+
+    renderResults(data.results, cleanupMin);
+    const okCount = data.results.filter(r => r.success).length;
+    const failCount = data.results.length - okCount;
+    if (failCount > 0) {
+      showToast(`获取完成：${okCount} 成功，${failCount} 失败`, 'error');
+    } else {
+      showToast(`获取完成，共 ${okCount} 个乐谱`, 'success');
+    }
+  } catch (err) {
+    showToast('网络错误: ' + err.message, 'error');
+    resultsEl.innerHTML = '';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '获取文件';
+  }
+}
+
+function renderResults(results, cleanupMin) {
+  const container = document.getElementById('results');
+  container.innerHTML = '';
+
+  // 收集所有成功的文件夹
+  const successFolders = [];
+  const types = getSelectedTypes();
+
+  results.forEach((r, idx) => {
+    const div = document.createElement('div');
+    div.className = `result-item ${r.success ? 'success' : 'error'}`;
+    div.style.animationDelay = `${idx * .08}s`;
+
+    let filesHtml = '';
+    if (r.success && r.files && r.files.length > 0) {
+      successFolders.push(r.folder);
+
+      filesHtml = '<div class="result-files">';
+      r.files.forEach(f => {
+        const icon = getFileIcon(f.name);
+        const sizeStr = f.size ? formatSize(f.size) : '';
+        filesHtml += `
+          <div class="result-file">
+            <span class="file-icon">${icon}</span>
+            <span class="file-name" title="${f.name}">${f.name}</span>
+            ${sizeStr ? `<span class="file-size">${sizeStr}</span>` : ''}
+            <button class="btn-dl" onclick="downloadFile('${f.url}')">下载</button>
+          </div>`;
+      });
+      filesHtml += '</div>';
+    } else if (r.error) {
+      filesHtml = `<p class="result-error-text">${r.error}</p>`;
+    }
+
+    const expireText = `文件将在 ${formatDuration(cleanupMin)} 后自动清理`;
+
+    div.innerHTML = `
+      <div class="result-header">
+        <span class="result-title">${r.folder || r.url || '未知'}</span>
+        <span class="result-status ${r.success ? 'ok' : 'fail'}">${r.success ? '获取成功' : '失败'}</span>
+      </div>
+      ${filesHtml}
+      ${r.success ? `<div class="expire-badge">⏱ ${expireText}</div>` : ''}
+    `;
+    container.appendChild(div);
+  });
+
+  // 全局打包下载按钮
+  if (successFolders.length > 0) {
+    const zipBar = document.createElement('div');
+    zipBar.className = 'zip-all-bar';
+    zipBar.innerHTML = `<button class="btn-zip" onclick="downloadAllZip()">打包下载全部 (ZIP)</button>`;
+    container.appendChild(zipBar);
+  }
+
+  // 保存全局状态供下载使用
+  window.__downloadFolders = successFolders;
+  window.__downloadTypes = types;
+}
+
+function downloadFile(url) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  a.click();
+}
+
+function downloadAllZip() {
+  const folders = window.__downloadFolders || [];
+  const types = window.__downloadTypes || [];
+  if (folders.length === 0) { showToast('没有可下载的文件', 'error'); return; }
+
+  // POST 创建包含所有文件夹的 ZIP，按 types 过滤
+  fetch('/api/zip-all', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folders, types }),
+  })
+    .then(r => {
+      if (!r.ok) throw new Error('打包失败');
+      return r.blob();
+    })
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'scores.zip';
+      a.click();
+      URL.revokeObjectURL(url);
+    })
+    .catch(err => showToast('打包下载失败: ' + err.message, 'error'));
+}
+
+function getFileIcon(name) {
+  if (!name) return '📄';
+  if (name.endsWith('.pdf')) return '📄';
+  if (name.endsWith('.mid')) return '🎵';
+  if (name.endsWith('.musicxml') || name.endsWith('.xml')) return '🎼';
+  if (name.endsWith('.json')) return '📋';
+  return '📄';
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+function formatDuration(minutes) {
+  if (minutes < 60) return `${minutes} 分钟`;
+  return `${Math.floor(minutes / 60)} 小时`;
+}
+</script>
+</body>
+</html>
