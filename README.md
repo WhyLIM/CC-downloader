@@ -50,6 +50,7 @@
 ### 环境要求
 
 - Node.js ≥ 18
+- pnpm ≥ 10（`corepack enable` 后可用，项目已通过 `packageManager` 字段固定版本）
 - 系统需安装 Chromium 依赖（Playwright 自动处理）
 
 ### 本地运行
@@ -60,13 +61,13 @@ git clone git@github.com:WhyLIM/CC-downloader.git
 cd CC-downloader
 
 # 安装依赖
-npm install
+pnpm install
 
 # 安装 Playwright 浏览器
-npx playwright install --with-deps chromium
+pnpm exec playwright install --with-deps chromium
 
 # 启动服务
-npm start
+pnpm start
 ```
 
 服务启动后访问 `http://localhost:3000`。
@@ -123,7 +124,7 @@ npm start
 
 ```bash
 # 安装 PM2
-npm install -g pm2
+pnpm install -g pm2
 
 # 启动
 pm2 start server.js --name gangqinpu-downloader

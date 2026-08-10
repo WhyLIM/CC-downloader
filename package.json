@@ -2,6 +2,7 @@
   "name": "gangqinpu-downloader",
   "version": "1.0.0",
   "type": "module",
+  "packageManager": "pnpm@10.15.0",
   "scripts": {
     "start": "node server.js",
     "download": "node src/cli.js"
